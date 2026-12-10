@@ -14,7 +14,9 @@ const SLOT_IDS: Record<AdSpaceProps['variant'], string | undefined> = {
 
 function ensureAdSenseScript(client: string): void {
   if (typeof document === 'undefined') return;
-  const existing = document.querySelector('script[data-adsense-script="true"]');
+  const existing = document.querySelector(
+    'script[data-adsense-script="true"], script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]'
+  );
   if (existing) return;
 
   const script = document.createElement('script');
