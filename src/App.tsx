@@ -618,7 +618,7 @@ export function App() {
                   type="button"
                   className="icon-pill-btn"
                   onClick={toggleFullscreen}
-                  title="Fullscreen party mode"
+                  title="Fullscreen party mode (hides ads & menus)"
                   aria-label="Toggle fullscreen"
                 >
                   <Maximize2 size={18} />
@@ -735,7 +735,14 @@ export function App() {
         </div>
 
         {/* Bottom Ad Banner (hidden in fullscreen) */}
-        {!isFullscreen && <AdSpace variant="bottom-banner" />}
+        {!isFullscreen && (
+          <>
+            <AdSpace variant="bottom-banner" />
+            <p className="ad-fullscreen-note">
+              Tip: All ads are automatically hidden in Fullscreen mode.
+            </p>
+          </>
+        )}
 
         {/* Footer with Privacy Policy (hidden in fullscreen) */}
         {!isFullscreen && (

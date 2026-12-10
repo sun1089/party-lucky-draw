@@ -1541,6 +1541,13 @@ select:focus {
 }
 
 /* Footer & Privacy Modal */
+.ad-fullscreen-note {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
 .app-footer {
   display: flex;
   align-items: center;
