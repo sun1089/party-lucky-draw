@@ -12,6 +12,12 @@ const SLOT_IDS: Record<AdSpaceProps['variant'], string | undefined> = {
   'bottom-banner': (import.meta.env.VITE_ADSENSE_SLOT_BOTTOM as string | undefined)?.trim(),
 };
 
+export const hasConfiguredAds = Boolean(
+  ADSENSE_CLIENT &&
+    !ADSENSE_CLIENT.includes('XXXX') &&
+    (SLOT_IDS['sidebar-left'] || SLOT_IDS['sidebar-right'] || SLOT_IDS['bottom-banner'])
+);
+
 function ensureAdSenseScript(client: string): void {
   if (typeof document === 'undefined') return;
   const existing = document.querySelector(
@@ -50,32 +56,25 @@ export const AdSpace: React.FC<AdSpaceProps> = ({ variant }) => {
     }
   }, [isConfigured, variant]);
 
+  // Hide empty ad placeholder boxes when AdSense slot IDs are not configured yet
+  if (!isConfigured) {
+    return null;
+  }
+
   return (
     <aside
       className={`ad-space ${isSidebar ? 'ad-sidebar' : 'ad-bottom-banner'}`}
-      aria-label="Advertisement space"
+      aria-label="Advertisement"
       data-ad-slot={variant}
     >
-      {isConfigured ? (
-        <ins
-          className="adsbygoogle"
-          style={{ display: 'block', width: '100%', height: '100%' }}
-          data-ad-client={ADSENSE_CLIENT}
-          data-ad-slot={slotId}
-          data-ad-format={isSidebar ? 'vertical' : 'horizontal'}
-          data-full-width-responsive="true"
-        />
-      ) : (
-        <>
-          <div className="ad-label">AD SPACE</div>
-          <div className="ad-dimensions">
-            {isSidebar ? '160 × 600' : '728 × 90'}
-          </div>
-          <div className="ad-subtext">
-            {isSidebar ? 'Sponsor / Side Ad Slot' : 'Sponsor / Bottom Banner Ad Slot'}
-          </div>
-        </>
-      )}
+      <ins
+        className="adsbygoogle"
+        style={{ display: 'block', width: '100%', height: '100%' }}
+        data-ad-client={ADSENSE_CLIENT}
+        data-ad-slot={slotId}
+        data-ad-format={isSidebar ? 'vertical' : 'horizontal'}
+        data-full-width-responsive="true"
+      />
     </aside>
   );
 };

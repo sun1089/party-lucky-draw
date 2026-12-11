@@ -16,8 +16,9 @@ import { DrawStage } from './components/DrawStage';
 import { PoolSettingsPanel } from './components/PoolSettingsPanel';
 import { HistoryPanel } from './components/HistoryPanel';
 import { RoomBar } from './components/RoomBar';
-import { AdSpace } from './components/AdSpace';
+import { AdSpace, hasConfiguredAds } from './components/AdSpace';
 import { PrivacyModal } from './components/PrivacyModal';
+import { SiteInfoSection } from './components/SiteInfoSection';
 import {
   RoomMessage,
   RoomSyncState,
@@ -734,8 +735,8 @@ export function App() {
           {!isFullscreen && <AdSpace variant="sidebar-right" />}
         </div>
 
-        {/* Bottom Ad Banner (hidden in fullscreen) */}
-        {!isFullscreen && (
+        {/* Bottom Ad Banner (hidden in fullscreen or when unconfigured) */}
+        {!isFullscreen && hasConfiguredAds && (
           <>
             <AdSpace variant="bottom-banner" />
             <p className="ad-fullscreen-note">
@@ -744,10 +745,19 @@ export function App() {
           </>
         )}
 
+        {/* Helpful Guide, FAQ & About/Contact (hidden in fullscreen) */}
+        {!isFullscreen && roomMode !== 'viewer' && roomMode !== 'remote' && (
+          <SiteInfoSection />
+        )}
+
         {/* Footer with Privacy Policy (hidden in fullscreen) */}
         {!isFullscreen && (
           <footer className="app-footer">
             <span>Party Lucky Draw</span>
+            <span>·</span>
+            <a className="footer-link-btn" href="mailto:sun1989@gmail.com">
+              Contact
+            </a>
             <span>·</span>
             <button
               type="button"
