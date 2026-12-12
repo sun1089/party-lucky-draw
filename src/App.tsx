@@ -564,29 +564,6 @@ export function App() {
         {!isFullscreen && (
           <header className="app-header">
             <div className="header-left">
-              <div className="header-actions">
-                <button
-                  type="button"
-                  className="icon-pill-btn"
-                  onClick={() =>
-                    updateSettings({ soundEnabled: !settings.soundEnabled })
-                  }
-                  title={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
-                  aria-label="Toggle sound"
-                >
-                  {settings.soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
-                </button>
-                <button
-                  type="button"
-                  className="icon-pill-btn"
-                  onClick={toggleFullscreen}
-                  title="Fullscreen party mode (hides ads & menus)"
-                  aria-label="Toggle fullscreen"
-                >
-                  <Maximize2 size={18} />
-                </button>
-              </div>
-
               <div className="brand">
                 <div className="brand-icon">{theme.emoji}</div>
                 <div>
@@ -627,6 +604,29 @@ export function App() {
                   )}
                 </button>
               </nav>
+
+              <div className="header-actions">
+                <button
+                  type="button"
+                  className="icon-pill-btn"
+                  onClick={() =>
+                    updateSettings({ soundEnabled: !settings.soundEnabled })
+                  }
+                  title={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
+                  aria-label="Toggle sound"
+                >
+                  {settings.soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                </button>
+                <button
+                  type="button"
+                  className="icon-pill-btn"
+                  onClick={toggleFullscreen}
+                  title="Fullscreen party mode (hides ads & menus)"
+                  aria-label="Toggle fullscreen"
+                >
+                  <Maximize2 size={18} />
+                </button>
+              </div>
             </div>
           </header>
         )}
