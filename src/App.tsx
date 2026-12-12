@@ -563,16 +563,41 @@ export function App() {
         {/* Header (hidden in fullscreen) */}
         {!isFullscreen && (
           <header className="app-header">
-            <div className="brand">
-              <div className="brand-icon">{theme.emoji}</div>
-              <div>
-                <h1>Party Lucky Draw</h1>
-                <p className="brand-sub">{theme.name}</p>
+            <div className="header-left">
+              <div className="header-actions">
+                <button
+                  type="button"
+                  className="icon-pill-btn"
+                  onClick={() =>
+                    updateSettings({ soundEnabled: !settings.soundEnabled })
+                  }
+                  title={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
+                  aria-label="Toggle sound"
+                >
+                  {settings.soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                </button>
+                <button
+                  type="button"
+                  className="icon-pill-btn"
+                  onClick={toggleFullscreen}
+                  title="Fullscreen party mode (hides ads & menus)"
+                  aria-label="Toggle fullscreen"
+                >
+                  <Maximize2 size={18} />
+                </button>
+              </div>
+
+              <div className="brand">
+                <div className="brand-icon">{theme.emoji}</div>
+                <div>
+                  <h1>Party Lucky Draw</h1>
+                  <p className="brand-sub">{theme.name}</p>
+                </div>
               </div>
             </div>
 
             <div className="header-right">
-              {/* Navigation Tabs moved to top-right theme location */}
+              {/* Navigation Tabs */}
               <nav className="main-nav header-nav" aria-label="Primary">
                 <button
                   type="button"
@@ -602,29 +627,6 @@ export function App() {
                   )}
                 </button>
               </nav>
-
-              <div className="header-actions">
-                <button
-                  type="button"
-                  className="icon-pill-btn"
-                  onClick={() =>
-                    updateSettings({ soundEnabled: !settings.soundEnabled })
-                  }
-                  title={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
-                  aria-label="Toggle sound"
-                >
-                  {settings.soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
-                </button>
-                <button
-                  type="button"
-                  className="icon-pill-btn"
-                  onClick={toggleFullscreen}
-                  title="Fullscreen party mode (hides ads & menus)"
-                  aria-label="Toggle fullscreen"
-                >
-                  <Maximize2 size={18} />
-                </button>
-              </div>
             </div>
           </header>
         )}
@@ -700,7 +702,12 @@ export function App() {
                 lastRecord={records[0] ?? null}
                 onDrawComplete={handleDrawComplete}
                 onResetDrawn={handleResetDrawnExclusions}
-                onOpenSettings={() => setActiveTab('pool')}
+                onOpenSettings={() => {
+                  if (document.fullscreenElement) {
+                    document.exitFullscreen().catch(() => {});
+                  }
+                  setActiveTab('pool');
+                }}
                 externalTriggerId={externalTriggerId}
                 onDrawingStateChange={handleDrawingStateChange}
                 viewerState={remoteState}

@@ -220,15 +220,41 @@ export const DrawStage: React.FC<DrawStageProps> = ({
     <section className="stage-card stage-front-centered stage-fullpage">
       {/* Upper-left Current Settings Indicator */}
       <div className="stage-corner-status" aria-label="Current draw settings">
-        <span className="corner-stat-pill">
-          Total: <strong>{activeTotalCount}</strong>
-          {activeAvailCount !== activeTotalCount && (
-            <> · Avail: <strong>{activeAvailCount}</strong></>
-          )}
-        </span>
-        <span className="corner-stat-pill">
-          Draw: <strong>{activeDrawCount}</strong>
-        </span>
+        {isViewer ? (
+          <>
+            <span className="corner-stat-pill">
+              Total: <strong>{activeTotalCount}</strong>
+              {activeAvailCount !== activeTotalCount && (
+                <> · Avail: <strong>{activeAvailCount}</strong></>
+              )}
+            </span>
+            <span className="corner-stat-pill">
+              Draw: <strong>{activeDrawCount}</strong>
+            </span>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="corner-stat-pill corner-stat-btn"
+              onClick={onOpenSettings}
+              title="Go to Settings & Pool"
+            >
+              Total: <strong>{activeTotalCount}</strong>
+              {activeAvailCount !== activeTotalCount && (
+                <> · Avail: <strong>{activeAvailCount}</strong></>
+              )}
+            </button>
+            <button
+              type="button"
+              className="corner-stat-pill corner-stat-btn"
+              onClick={onOpenSettings}
+              title="Go to Settings & Pool"
+            >
+              Draw: <strong>{activeDrawCount}</strong>
+            </button>
+          </>
+        )}
       </div>
 
       {/* Center Display Stage */}

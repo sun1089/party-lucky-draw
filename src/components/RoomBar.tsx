@@ -35,7 +35,7 @@ export const RoomBar: React.FC<RoomBarProps> = ({
   onStopRoom,
   onOpenRemote,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [joinInput, setJoinInput] = useState('');
@@ -44,6 +44,12 @@ export const RoomBar: React.FC<RoomBarProps> = ({
     typeof window !== 'undefined' && roomCode
       ? `${window.location.origin}${window.location.pathname}#room=${roomCode}`
       : '';
+
+  useEffect(() => {
+    if (mode === 'host') {
+      setCollapsed(false);
+    }
+  }, [mode]);
 
   useEffect(() => {
     if (!shareUrl || mode !== 'host') {
@@ -90,7 +96,7 @@ export const RoomBar: React.FC<RoomBarProps> = ({
   }
 
   return (
-    <div className={`room-bar ${mode === 'host' ? 'room-bar-active' : ''}`}>
+    <div className={`room-bar ${mode === 'host' ? 'room-bar-active' : ''} ${collapsed ? 'room-bar-collapsed' : ''}`}>
       {!collapsed && (
         <div className="room-bar-inner">
           {mode !== 'host' ? (
