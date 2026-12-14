@@ -113,7 +113,7 @@ export const SiteInfoSection: React.FC = () => {
           <strong>Party Lucky Draw</strong> (<code>luckydraw.space</code>) is a free,
           browser-based raffle and prize drawing tool built for events, parties, and classrooms.
           For questions, feedback, or support, contact{' '}
-          <a href="mailto:sun1989@gmail.com">sun1989@gmail.com</a>.
+          <a href="mailto:support@luckydraw.space">support@luckydraw.space</a>.
         </p>
       </article>
     </section>

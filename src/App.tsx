@@ -762,7 +762,7 @@ export function App() {
           <footer className="app-footer">
             <span>Party Lucky Draw</span>
             <span>·</span>
-            <a className="footer-link-btn" href="mailto:sun1989@gmail.com">
+            <a className="footer-link-btn" href="mailto:support@luckydraw.space">
               Contact
             </a>
             <span>·</span>
