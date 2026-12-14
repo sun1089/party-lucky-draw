@@ -5,7 +5,6 @@ import { EventTheme } from '../themes';
 import { DrawRecord, PoolItem } from '../types';
 import { playLockIn, playTick, playWinFanfare } from '../utils/sound';
 import { RoomSyncState } from '../utils/roomSync';
-import { ThemeCornerShowcase } from './ThemeDecorations';
 
 interface DrawStageProps {
   theme: EventTheme;
@@ -259,7 +258,6 @@ export const DrawStage: React.FC<DrawStageProps> = ({
 
       {/* Center Display Stage */}
       <div className={`draw-arena ${activeIsDrawing ? 'is-drawing' : ''} ${justFinished ? 'is-winner' : ''}`}>
-        <ThemeCornerShowcase themeId={theme.id} />
         {activeAvailCount === 0 && !activeIsDrawing ? (
           <div className="empty-stage">
             <div className="empty-emoji">{theme.emoji}</div>
