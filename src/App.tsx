@@ -20,13 +20,17 @@ import { AdSpace, hasConfiguredAds } from './components/AdSpace';
 import { PrivacyModal } from './components/PrivacyModal';
 import { SiteInfoSection } from './components/SiteInfoSection';
 import {
+  ROOM_TTL_MS,
   RoomMessage,
   RoomSyncState,
+  cleanupExpiredRooms,
   generateRoomCode,
   getHostPeerId,
   getRoomStorageKey,
+  isRoomExpired,
   loadRoomSnapshot,
   parseRoomFromHash,
+  removeRoomSnapshot,
   saveRoomSnapshot,
 } from './utils/roomSync';
 
@@ -113,6 +117,7 @@ export function App() {
   const [externalTriggerId, setExternalTriggerId] = useState(0);
   const [hostIsDrawing, setHostIsDrawing] = useState(false);
   const [hostRollingSlots, setHostRollingSlots] = useState<PoolItem[]>([]);
+  const [roomNotice, setRoomNotice] = useState<string | null>(null);
 
   const clientIdRef = useRef<string>(
     `client-${Math.random().toString(36).slice(2, 9)}`
@@ -124,6 +129,10 @@ export function App() {
   const clientPeerConnRef = useRef<DataConnection | null>(null);
   const latestHostSyncRef = useRef<RoomSyncState | null>(null);
   const allowAnyoneRef = useRef<boolean>(allowAnyoneToDraw);
+
+  useEffect(() => {
+    cleanupExpiredRooms();
+  }, []);
 
   useEffect(() => {
     allowAnyoneRef.current = allowAnyoneToDraw;
@@ -231,9 +240,33 @@ export function App() {
     }
   };
 
+  const clearExpiredRoom = useCallback(
+    (code: string | null, noticeMessage?: string) => {
+      if (code) {
+        removeRoomSnapshot(code);
+      }
+      viewersMapRef.current.clear();
+      hostPeerConnsRef.current.clear();
+      setViewerCount(0);
+      setRoomMode(null);
+      setRoomCode(null);
+      setRemoteState(null);
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+      if (noticeMessage) {
+        setRoomNotice(noticeMessage);
+      }
+    },
+    []
+  );
+
   // Room sync setup (BroadcastChannel + storage fallback)
   const buildHostSyncState = useCallback((): RoomSyncState | null => {
     if (roomMode !== 'host' || !roomCode) return null;
+    const now = Date.now();
     return {
       roomCode,
       hostActive: true,
@@ -246,7 +279,8 @@ export function App() {
       isDrawing: hostIsDrawing,
       displayItems: hostIsDrawing ? hostRollingSlots : records[0]?.drawnItems ?? [],
       lastRecord: records[0] ?? null,
-      updatedAt: Date.now(),
+      updatedAt: now,
+      expiresAt: now + ROOM_TTL_MS,
     };
   }, [
     roomMode,
@@ -304,9 +338,19 @@ export function App() {
         }
       } else {
         if (msg.type === 'STATE_SYNC') {
-          setRemoteState(msg.payload);
+          if (isRoomExpired(msg.payload)) {
+            clearExpiredRoom(
+              roomCode,
+              'This live-shared room has expired and has been cleared.'
+            );
+          } else {
+            setRemoteState(msg.payload);
+          }
         } else if (msg.type === 'HOST_STOPPED') {
-          setRemoteState((prev) => (prev ? { ...prev, hostActive: false } : null));
+          clearExpiredRoom(
+            roomCode,
+            'This live-shared room has expired and has been cleared.'
+          );
         }
       }
     };
@@ -371,9 +415,24 @@ export function App() {
     }
 
     const onStorage = (ev: StorageEvent) => {
-      if (ev.key === getRoomStorageKey(roomCode) && ev.newValue && roomMode !== 'host') {
+      if (ev.key === getRoomStorageKey(roomCode) && roomMode !== 'host') {
+        if (!ev.newValue) {
+          clearExpiredRoom(
+            roomCode,
+            'This live-shared room has expired and has been cleared.'
+          );
+          return;
+        }
         try {
-          setRemoteState(JSON.parse(ev.newValue) as RoomSyncState);
+          const parsed = JSON.parse(ev.newValue) as RoomSyncState;
+          if (isRoomExpired(parsed)) {
+            clearExpiredRoom(
+              roomCode,
+              'This live-shared room has expired and has been cleared.'
+            );
+          } else {
+            setRemoteState(parsed);
+          }
         } catch {
           // ignore
         }
@@ -383,6 +442,7 @@ export function App() {
 
     let pingInterval: number | undefined;
     let pruneInterval: number | undefined;
+    let connectTimeout: number | undefined;
 
     if (roomMode === 'host') {
       pruneInterval = window.setInterval(() => {
@@ -395,6 +455,19 @@ export function App() {
           }
         });
         if (changed) updateTotalViewers();
+
+        const snap = latestHostSyncRef.current;
+        if (snap && snap.expiresAt && now > snap.expiresAt) {
+          const stopMsg: RoomMessage = { type: 'HOST_STOPPED', roomCode };
+          channel?.postMessage(stopMsg);
+          hostPeerConnsRef.current.forEach((conn) => {
+            if (conn.open) conn.send(stopMsg);
+          });
+          clearExpiredRoom(
+            roomCode,
+            'This live-shared room has expired and has been cleared.'
+          );
+        }
       }, 4000);
     } else {
       const sendPing = () => {
@@ -406,12 +479,24 @@ export function App() {
       };
       sendPing();
       pingInterval = window.setInterval(sendPing, 4000);
+
+      // If no live host responds within 8s and no local snapshot exists, treat as expired
+      connectTimeout = window.setTimeout(() => {
+        const snap = loadRoomSnapshot(roomCode);
+        if (!snap && !clientPeerConnRef.current?.open) {
+          clearExpiredRoom(
+            roomCode,
+            'This live-shared room has expired and has been cleared.'
+          );
+        }
+      }, 8000);
     }
 
     return () => {
       window.removeEventListener('storage', onStorage);
       if (pingInterval) window.clearInterval(pingInterval);
       if (pruneInterval) window.clearInterval(pruneInterval);
+      if (connectTimeout) window.clearTimeout(connectTimeout);
       if (roomMode !== 'host') {
         channel?.postMessage({
           type: 'VIEWER_LEAVE',
@@ -425,7 +510,7 @@ export function App() {
       peer?.destroy();
       peerRef.current = null;
     };
-  }, [roomCode, roomMode]);
+  }, [roomCode, roomMode, clearExpiredRoom]);
 
   useEffect(() => {
     if (roomMode === 'host' && roomCode) {
@@ -445,6 +530,7 @@ export function App() {
   }, [roomMode, roomCode, buildHostSyncState]);
 
   const handleCreateRoom = () => {
+    setRoomNotice(null);
     const code = generateRoomCode();
     viewersMapRef.current.clear();
     setViewerCount(0);
@@ -454,6 +540,7 @@ export function App() {
   };
 
   const handleJoinRoom = (code: string) => {
+    setRoomNotice(null);
     const normalized = code.trim().toUpperCase();
     if (!normalized) return;
     setRoomCode(normalized);
@@ -470,13 +557,7 @@ export function App() {
         if (conn.open) conn.send(stopMsg);
       });
     }
-    viewersMapRef.current.clear();
-    hostPeerConnsRef.current.clear();
-    setViewerCount(0);
-    setRoomMode(null);
-    setRoomCode(null);
-    setRemoteState(null);
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    clearExpiredRoom(roomCode);
   };
 
   const handleOpenRemote = () => {
@@ -644,6 +725,19 @@ export function App() {
             onStopRoom={handleStopRoom}
             onOpenRemote={handleOpenRemote}
           />
+        )}
+
+        {!isFullscreen && roomNotice && (
+          <div className="room-notice-banner" role="status">
+            <span>{roomNotice}</span>
+            <button
+              type="button"
+              className="btn-secondary small"
+              onClick={() => setRoomNotice(null)}
+            >
+              Dismiss
+            </button>
+          </div>
         )}
 
         {/* Workspace with optional Side Ads (hidden in fullscreen) */}

@@ -1,5 +1,7 @@
 import { DrawRecord, PoolItem, ThemeId } from '../types';
 
+export const ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
 export interface RoomSyncState {
   roomCode: string;
   hostActive: boolean;
@@ -13,6 +15,7 @@ export interface RoomSyncState {
   displayItems: PoolItem[];
   lastRecord: DrawRecord | null;
   updatedAt: number;
+  expiresAt?: number;
 }
 
 export type RoomMessage =
@@ -41,7 +44,52 @@ export function getRoomStorageKey(roomCode: string): string {
 
 export function saveRoomSnapshot(state: RoomSyncState): void {
   try {
-    localStorage.setItem(getRoomStorageKey(state.roomCode), JSON.stringify(state));
+    const withExpiry: RoomSyncState = {
+      ...state,
+      expiresAt: state.expiresAt ?? state.updatedAt + ROOM_TTL_MS,
+    };
+    localStorage.setItem(getRoomStorageKey(state.roomCode), JSON.stringify(withExpiry));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function removeRoomSnapshot(roomCode: string): void {
+  try {
+    localStorage.removeItem(getRoomStorageKey(roomCode.toUpperCase()));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isRoomExpired(state: RoomSyncState): boolean {
+  if (!state.hostActive) return true;
+  const expiry = state.expiresAt ?? state.updatedAt + ROOM_TTL_MS;
+  return Date.now() > expiry;
+}
+
+export function cleanupExpiredRooms(): void {
+  try {
+    const prefix = 'party-lucky-draw-room-';
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(prefix)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) {
+        keysToRemove.push(key);
+        continue;
+      }
+      try {
+        const parsed = JSON.parse(raw) as RoomSyncState;
+        if (isRoomExpired(parsed)) {
+          keysToRemove.push(key);
+        }
+      } catch {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
   } catch {
     // ignore storage errors
   }
@@ -51,7 +99,12 @@ export function loadRoomSnapshot(roomCode: string): RoomSyncState | null {
   try {
     const raw = localStorage.getItem(getRoomStorageKey(roomCode));
     if (!raw) return null;
-    return JSON.parse(raw) as RoomSyncState;
+    const parsed = JSON.parse(raw) as RoomSyncState;
+    if (isRoomExpired(parsed)) {
+      removeRoomSnapshot(roomCode);
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }

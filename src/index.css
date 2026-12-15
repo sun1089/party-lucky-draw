@@ -1401,6 +1401,21 @@ select:focus {
   border-color: var(--border-strong);
 }
 
+.room-notice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 .room-bar-collapsed {
   padding: 0;
   margin-bottom: 10px;
