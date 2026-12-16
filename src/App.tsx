@@ -119,7 +119,15 @@ export function App() {
   const [hostIsDrawing, setHostIsDrawing] = useState(false);
   const [hostRollingSlots, setHostRollingSlots] = useState<PoolItem[]>([]);
   const [roomNotice, setRoomNotice] = useState<string | null>(null);
-  const [roomRecordIds, setRoomRecordIds] = useState<string[]>([]);
+  const [roomRecordIds, setRoomRecordIds] = useState<string[]>(() => {
+    if (initialHash.mode !== 'host' || !initialHash.roomCode) return [];
+    try {
+      const raw = localStorage.getItem(`party-lucky-draw-room-recs-${initialHash.roomCode}`);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const clientIdRef = useRef<string>(
     `client-${Math.random().toString(36).slice(2, 9)}`
@@ -255,7 +263,18 @@ export function App() {
 
     setRecords((prev) => [newRecord, ...prev]);
     if (roomMode === 'host' && roomCode) {
-      setRoomRecordIds((prev) => [newRecord.id, ...prev]);
+      setRoomRecordIds((prev) => {
+        const next = [newRecord.id, ...prev];
+        try {
+          localStorage.setItem(
+            `party-lucky-draw-room-recs-${roomCode}`,
+            JSON.stringify(next)
+          );
+        } catch {
+          // ignore
+        }
+        return next;
+      });
     }
     if (activeSchedulePart) {
       setSettings((prev) => ({
@@ -278,6 +297,11 @@ export function App() {
     (code: string | null, noticeMessage?: string) => {
       if (code) {
         removeRoomSnapshot(code);
+        try {
+          localStorage.removeItem(`party-lucky-draw-room-recs-${code}`);
+        } catch {
+          // ignore
+        }
       }
       viewersMapRef.current.clear();
       hostPeerConnsRef.current.clear();
@@ -687,13 +711,13 @@ export function App() {
         channelRef.current?.postMessage(msg);
         if (wsRef.current?.readyState === WebSocket.OPEN) {
           wsRef.current.send(JSON.stringify(msg));
-        } else {
-          fetch(`/api/room/${encodeURIComponent(roomCode)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(snap),
-          }).catch(() => {});
         }
+        // Always persist via HTTP as well so Durable Object storage stays up to date
+        fetch(`/api/room/${encodeURIComponent(roomCode)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(snap),
+        }).catch(() => {});
         hostPeerConnsRef.current.forEach((conn) => {
           if (conn.open) {
             conn.send(msg);
@@ -864,13 +888,31 @@ export function App() {
                 <button
                   type="button"
                   className={`nav-tab ${activeTab === 'history' ? 'active' : ''}`}
-                  onClick={() =>
-                    setActiveTab((prev) =>
-                      (roomMode === 'viewer' || roomMode === 'remote') && prev === 'history'
+                  onClick={() => {
+                    const nextTab =
+                      (roomMode === 'viewer' || roomMode === 'remote') &&
+                      activeTab === 'history'
                         ? 'stage'
-                        : 'history'
-                    )
-                  }
+                        : 'history';
+                    setActiveTab(nextTab);
+                    if (
+                      nextTab === 'history' &&
+                      (roomMode === 'viewer' || roomMode === 'remote') &&
+                      roomCode
+                    ) {
+                      fetch(`/api/room/${encodeURIComponent(roomCode)}`)
+                        .then(async (res) => {
+                          const ct = res.headers.get('content-type') || '';
+                          if (!ct.includes('application/json') || !res.ok) return;
+                          const data = (await res.json()) as { state?: RoomSyncState };
+                          if (data.state) {
+                            hasReceivedSyncRef.current = true;
+                            setRemoteState(data.state);
+                          }
+                        })
+                        .catch(() => {});
+                    }
+                  }}
                 >
                   <History size={16} />
                   <span>Draw Records</span>
@@ -956,7 +998,13 @@ export function App() {
           >
             {!isFullscreen && (roomMode === 'viewer' || roomMode === 'remote') && activeTab === 'history' ? (
               <HistoryPanel
-                records={remoteState?.roomRecords ?? []}
+                records={
+                  remoteState?.roomRecords && remoteState.roomRecords.length > 0
+                    ? remoteState.roomRecords
+                    : remoteState?.lastRecord
+                    ? [remoteState.lastRecord]
+                    : []
+                }
                 onDeleteRecord={() => {}}
                 onClearAll={() => {}}
                 readOnly

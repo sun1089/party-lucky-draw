@@ -67,6 +67,7 @@ export const DrawStage: React.FC<DrawStageProps> = ({
   const timersRef = useRef<number[]>([]);
   const finalWinnersRef = useRef<PoolItem[]>([]);
   const poolSizeBeforeRef = useRef<number>(0);
+  const lastHandledTriggerRef = useRef<number>(externalTriggerId);
 
   const effectiveDrawCount = Math.min(Math.max(1, drawCount), availablePool.length);
 
@@ -80,11 +81,12 @@ export const DrawStage: React.FC<DrawStageProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isViewer && externalTriggerId > 0) {
+    if (!isViewer && externalTriggerId > lastHandledTriggerRef.current) {
+      lastHandledTriggerRef.current = externalTriggerId;
       handleStartDraw();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalTriggerId]);
+  }, [externalTriggerId, isViewer]);
 
   useEffect(() => {
     if (!isViewer && onDrawingStateChange) {
