@@ -127,6 +127,9 @@ export function App() {
   const peerRef = useRef<Peer | null>(null);
   const hostPeerConnsRef = useRef<Map<string, DataConnection>>(new Map());
   const clientPeerConnRef = useRef<DataConnection | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const wsViewerCountRef = useRef<number>(0);
+  const hasReceivedSyncRef = useRef<boolean>(false);
   const latestHostSyncRef = useRef<RoomSyncState | null>(null);
   const allowAnyoneRef = useRef<boolean>(allowAnyoneToDraw);
 
@@ -247,6 +250,8 @@ export function App() {
       }
       viewersMapRef.current.clear();
       hostPeerConnsRef.current.clear();
+      wsViewerCountRef.current = 0;
+      hasReceivedSyncRef.current = false;
       setViewerCount(0);
       setRoomMode(null);
       setRoomCode(null);
@@ -300,15 +305,25 @@ export function App() {
     if (!roomCode || !roomMode) {
       channelRef.current?.close();
       channelRef.current = null;
+      wsRef.current?.close();
+      wsRef.current = null;
       peerRef.current?.destroy();
       peerRef.current = null;
       hostPeerConnsRef.current.clear();
       clientPeerConnRef.current = null;
+      wsViewerCountRef.current = 0;
+      hasReceivedSyncRef.current = false;
       return;
     }
 
+    hasReceivedSyncRef.current = false;
+
     const updateTotalViewers = () => {
-      setViewerCount(viewersMapRef.current.size + hostPeerConnsRef.current.size);
+      setViewerCount(
+        wsViewerCountRef.current +
+          viewersMapRef.current.size +
+          hostPeerConnsRef.current.size
+      );
     };
 
     const channelName = `party-lucky-draw-room-${roomCode}`;
@@ -318,7 +333,12 @@ export function App() {
         : null;
     channelRef.current = channel;
 
-    const handleMsg = (msg: RoomMessage) => {
+    const handleMsg = (msg: RoomMessage | { type: 'VIEWER_COUNT'; count: number }) => {
+      if (msg.type === 'VIEWER_COUNT') {
+        wsViewerCountRef.current = msg.count;
+        updateTotalViewers();
+        return;
+      }
       if (roomMode === 'host') {
         if (msg.type === 'VIEWER_PING') {
           viewersMapRef.current.set(msg.clientId, Date.now());
@@ -344,6 +364,7 @@ export function App() {
               'This live-shared room has expired and has been cleared.'
             );
           } else {
+            hasReceivedSyncRef.current = true;
             setRemoteState(msg.payload);
           }
         } else if (msg.type === 'HOST_STOPPED') {
@@ -359,14 +380,108 @@ export function App() {
       channel.onmessage = (ev) => handleMsg(ev.data as RoomMessage);
     }
 
-    // Cross-device WebRTC sync via PeerJS
+    // 1) Cloudflare Worker WebSocket + HTTP relay (works across all phones & networks)
+    let wsClosed = false;
+    let wsReconnectTimer: number | undefined;
+    let connectTimeout: number | undefined;
+    let hasWorkerApi = false;
+
+    const connectWorkerWs = () => {
+      if (wsClosed) return;
+      try {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${proto}//${window.location.host}/api/room/${encodeURIComponent(
+          roomCode
+        )}?role=${encodeURIComponent(roomMode)}&clientId=${encodeURIComponent(
+          clientIdRef.current
+        )}`;
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          hasWorkerApi = true;
+          if (roomMode === 'host' && latestHostSyncRef.current) {
+            ws.send(
+              JSON.stringify({
+                type: 'STATE_SYNC',
+                payload: latestHostSyncRef.current,
+              })
+            );
+          }
+        };
+
+        ws.onmessage = (ev) => {
+          hasWorkerApi = true;
+          try {
+            const parsed = JSON.parse(String(ev.data));
+            handleMsg(parsed);
+          } catch {
+            // ignore
+          }
+        };
+
+        ws.onclose = () => {
+          wsRef.current = null;
+          if (!wsClosed && hasWorkerApi) {
+            wsReconnectTimer = window.setTimeout(connectWorkerWs, 2500);
+          }
+        };
+      } catch {
+        // ignore if WebSocket is unavailable
+      }
+    };
+
+    // Check HTTP endpoint for initial state (and detect if Worker API is active)
+    if (roomMode === 'host') {
+      const snap = latestHostSyncRef.current;
+      if (snap) {
+        fetch(`/api/room/${encodeURIComponent(roomCode)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(snap),
+        }).catch(() => {});
+      }
+      connectWorkerWs();
+    } else {
+      fetch(`/api/room/${encodeURIComponent(roomCode)}`)
+        .then(async (res) => {
+          const ct = res.headers.get('content-type') || '';
+          if (!ct.includes('application/json')) return; // Vite dev server returns HTML
+          hasWorkerApi = true;
+          if (res.status === 404) {
+            clearExpiredRoom(
+              roomCode,
+              'This live-shared room has expired and has been cleared.'
+            );
+            return;
+          }
+          const data = (await res.json()) as { state?: RoomSyncState };
+          if (data.state) {
+            hasReceivedSyncRef.current = true;
+            setRemoteState(data.state);
+          }
+          connectWorkerWs();
+        })
+        .catch(() => {
+          connectWorkerWs();
+        });
+    }
+
+    // 2) Cross-device WebRTC fallback via PeerJS (used on localhost / static hosts without Worker API)
     let peer: Peer | null = null;
     try {
       const peerId =
         roomMode === 'host'
           ? getHostPeerId(roomCode)
           : `${roomMode === 'remote' ? 'remote' : 'viewer'}-${clientIdRef.current}`;
-      peer = new Peer(peerId);
+      peer = new Peer(peerId, {
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+          ],
+        },
+      });
       peerRef.current = peer;
 
       if (roomMode === 'host') {
@@ -408,7 +523,7 @@ export function App() {
       }
 
       peer.on('error', () => {
-        // Fallback to BroadcastChannel / localStorage silently if signaling is unreachable
+        // Fallback silently
       });
     } catch {
       // Ignore WebRTC initialization errors
@@ -431,6 +546,7 @@ export function App() {
               'This live-shared room has expired and has been cleared.'
             );
           } else {
+            hasReceivedSyncRef.current = true;
             setRemoteState(parsed);
           }
         } catch {
@@ -442,7 +558,6 @@ export function App() {
 
     let pingInterval: number | undefined;
     let pruneInterval: number | undefined;
-    let connectTimeout: number | undefined;
 
     if (roomMode === 'host') {
       pruneInterval = window.setInterval(() => {
@@ -460,9 +575,15 @@ export function App() {
         if (snap && snap.expiresAt && now > snap.expiresAt) {
           const stopMsg: RoomMessage = { type: 'HOST_STOPPED', roomCode };
           channel?.postMessage(stopMsg);
+          if (wsRef.current?.readyState === WebSocket.OPEN) {
+            wsRef.current.send(JSON.stringify(stopMsg));
+          }
           hostPeerConnsRef.current.forEach((conn) => {
             if (conn.open) conn.send(stopMsg);
           });
+          fetch(`/api/room/${encodeURIComponent(roomCode)}`, { method: 'DELETE' }).catch(
+            () => {}
+          );
           clearExpiredRoom(
             roomCode,
             'This live-shared room has expired and has been cleared.'
@@ -480,8 +601,9 @@ export function App() {
       sendPing();
       pingInterval = window.setInterval(sendPing, 4000);
 
-      // If no live host responds within 8s and no local snapshot exists, treat as expired
+      // Only expire on localhost/non-Worker hosts if NO sync has arrived after 12s
       connectTimeout = window.setTimeout(() => {
+        if (hasWorkerApi || hasReceivedSyncRef.current) return;
         const snap = loadRoomSnapshot(roomCode);
         if (!snap && !clientPeerConnRef.current?.open) {
           clearExpiredRoom(
@@ -489,10 +611,12 @@ export function App() {
             'This live-shared room has expired and has been cleared.'
           );
         }
-      }, 8000);
+      }, 12000);
     }
 
     return () => {
+      wsClosed = true;
+      if (wsReconnectTimer) window.clearTimeout(wsReconnectTimer);
       window.removeEventListener('storage', onStorage);
       if (pingInterval) window.clearInterval(pingInterval);
       if (pruneInterval) window.clearInterval(pruneInterval);
@@ -504,6 +628,8 @@ export function App() {
         } satisfies RoomMessage);
       }
       channel?.close();
+      wsRef.current?.close();
+      wsRef.current = null;
       clientPeerConnRef.current?.close();
       clientPeerConnRef.current = null;
       hostPeerConnsRef.current.clear();
@@ -520,6 +646,15 @@ export function App() {
         saveRoomSnapshot(snap);
         const msg: RoomMessage = { type: 'STATE_SYNC', payload: snap };
         channelRef.current?.postMessage(msg);
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify(msg));
+        } else {
+          fetch(`/api/room/${encodeURIComponent(roomCode)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(snap),
+          }).catch(() => {});
+        }
         hostPeerConnsRef.current.forEach((conn) => {
           if (conn.open) {
             conn.send(msg);
@@ -553,9 +688,15 @@ export function App() {
     if (roomMode === 'host' && roomCode) {
       const stopMsg: RoomMessage = { type: 'HOST_STOPPED', roomCode };
       channelRef.current?.postMessage(stopMsg);
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify(stopMsg));
+      }
       hostPeerConnsRef.current.forEach((conn) => {
         if (conn.open) conn.send(stopMsg);
       });
+      fetch(`/api/room/${encodeURIComponent(roomCode)}`, { method: 'DELETE' }).catch(
+        () => {}
+      );
     }
     clearExpiredRoom(roomCode);
   };
@@ -572,6 +713,9 @@ export function App() {
       clientId: isRemoteDevice ? `remote-${clientIdRef.current}` : clientIdRef.current,
     };
     channelRef.current?.postMessage(msg);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(msg));
+    }
     if (clientPeerConnRef.current?.open) {
       clientPeerConnRef.current.send(msg);
     }
