@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   prizeName: 'Grand Prize',
   soundEnabled: true,
   animationDurationMs: 2500,
+  drawSchedule: [],
 };
 
 interface PersistedState {
@@ -118,6 +119,7 @@ export function App() {
   const [hostIsDrawing, setHostIsDrawing] = useState(false);
   const [hostRollingSlots, setHostRollingSlots] = useState<PoolItem[]>([]);
   const [roomNotice, setRoomNotice] = useState<string | null>(null);
+  const [roomRecordIds, setRoomRecordIds] = useState<string[]>([]);
 
   const clientIdRef = useRef<string>(
     `client-${Math.random().toString(36).slice(2, 9)}`
@@ -223,12 +225,28 @@ export function App() {
     return totalPool.filter((item) => !excludedSet.has(item.value));
   }, [totalPool, excludedSet]);
 
+  const activeSchedulePart = useMemo(() => {
+    return settings.drawSchedule.find((p) => p.completedTimes < p.times) ?? null;
+  }, [settings.drawSchedule]);
+
+  const effectiveDrawCount = activeSchedulePart
+    ? activeSchedulePart.numbersPerDraw
+    : settings.drawCount;
+
+  const effectivePrizeName = activeSchedulePart
+    ? `${activeSchedulePart.name || 'Part'} (${activeSchedulePart.completedTimes + 1}/${activeSchedulePart.times})`
+    : settings.prizeName;
+
+  const scheduleLabel = activeSchedulePart
+    ? `${activeSchedulePart.name || 'Part'} (${activeSchedulePart.completedTimes + 1}/${activeSchedulePart.times})`
+    : null;
+
   const handleDrawComplete = (drawnItems: PoolItem[], poolSizeBefore: number) => {
     const nextRound = records.length > 0 ? records[0].round + 1 : 1;
     const newRecord: DrawRecord = {
       id: `draw-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       round: nextRound,
-      prizeName: settings.prizeName.trim() || `Round ${nextRound}`,
+      prizeName: effectivePrizeName.trim() || `Round ${nextRound}`,
       drawnItems,
       timestamp: new Date().toISOString(),
       themeId: settings.themeId,
@@ -236,6 +254,19 @@ export function App() {
     };
 
     setRecords((prev) => [newRecord, ...prev]);
+    if (roomMode === 'host' && roomCode) {
+      setRoomRecordIds((prev) => [newRecord.id, ...prev]);
+    }
+    if (activeSchedulePart) {
+      setSettings((prev) => ({
+        ...prev,
+        drawSchedule: prev.drawSchedule.map((p) =>
+          p.id === activeSchedulePart.id
+            ? { ...p, completedTimes: Math.min(p.times, p.completedTimes + 1) }
+            : p
+        ),
+      }));
+    }
     if (settings.excludeDrawn) {
       setDrawnExcludedValues((prev) =>
         Array.from(new Set([...prev, ...drawnItems.map((d) => d.value)]))
@@ -268,6 +299,12 @@ export function App() {
     []
   );
 
+  const roomRecords = useMemo(() => {
+    if (roomMode !== 'host') return [];
+    const idSet = new Set(roomRecordIds);
+    return records.filter((r) => idSet.has(r.id));
+  }, [roomMode, roomRecordIds, records]);
+
   // Room sync setup (BroadcastChannel + storage fallback)
   const buildHostSyncState = useCallback((): RoomSyncState | null => {
     if (roomMode !== 'host' || !roomCode) return null;
@@ -277,13 +314,14 @@ export function App() {
       hostActive: true,
       allowAnyoneToDraw,
       themeId: settings.themeId,
-      prizeName: settings.prizeName,
-      drawCount: settings.drawCount,
+      prizeName: effectivePrizeName,
+      drawCount: effectiveDrawCount,
       availableCount: availablePool.length,
       totalCount: totalPool.length,
       isDrawing: hostIsDrawing,
       displayItems: hostIsDrawing ? hostRollingSlots : records[0]?.drawnItems ?? [],
       lastRecord: records[0] ?? null,
+      roomRecords,
       updatedAt: now,
       expiresAt: now + ROOM_TTL_MS,
     };
@@ -292,13 +330,14 @@ export function App() {
     roomCode,
     allowAnyoneToDraw,
     settings.themeId,
-    settings.prizeName,
-    settings.drawCount,
+    effectivePrizeName,
+    effectiveDrawCount,
     availablePool.length,
     totalPool.length,
     hostIsDrawing,
     hostRollingSlots,
     records,
+    roomRecords,
   ]);
 
   useEffect(() => {
@@ -668,6 +707,7 @@ export function App() {
     setRoomNotice(null);
     const code = generateRoomCode();
     viewersMapRef.current.clear();
+    setRoomRecordIds([]);
     setViewerCount(0);
     setRoomCode(code);
     setRoomMode('host');
@@ -799,33 +839,49 @@ export function App() {
             </div>
 
             <div className="header-right">
-              {/* Navigation Tabs */}
+              {/* Navigation Tabs: hide Draw Stage & Settings & Pool when joined in a room */}
               <nav className="main-nav header-nav" aria-label="Primary">
-                <button
-                  type="button"
-                  className={`nav-tab ${activeTab === 'stage' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('stage')}
-                >
-                  <Sparkles size={16} />
-                  <span>Draw Stage</span>
-                </button>
-                <button
-                  type="button"
-                  className={`nav-tab ${activeTab === 'pool' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('pool')}
-                >
-                  <SlidersHorizontal size={16} />
-                  <span>Settings &amp; Pool</span>
-                </button>
+                {roomMode !== 'viewer' && roomMode !== 'remote' && (
+                  <>
+                    <button
+                      type="button"
+                      className={`nav-tab ${activeTab === 'stage' ? 'active' : ''}`}
+                      onClick={() => setActiveTab('stage')}
+                    >
+                      <Sparkles size={16} />
+                      <span>Draw Stage</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`nav-tab ${activeTab === 'pool' ? 'active' : ''}`}
+                      onClick={() => setActiveTab('pool')}
+                    >
+                      <SlidersHorizontal size={16} />
+                      <span>Settings &amp; Pool</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   className={`nav-tab ${activeTab === 'history' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('history')}
+                  onClick={() =>
+                    setActiveTab((prev) =>
+                      (roomMode === 'viewer' || roomMode === 'remote') && prev === 'history'
+                        ? 'stage'
+                        : 'history'
+                    )
+                  }
                 >
                   <History size={16} />
                   <span>Draw Records</span>
-                  {records.length > 0 && (
-                    <span className="nav-badge">{records.length}</span>
+                  {(roomMode === 'viewer' || roomMode === 'remote'
+                    ? (remoteState?.roomRecords?.length ?? 0)
+                    : records.length) > 0 && (
+                    <span className="nav-badge">
+                      {roomMode === 'viewer' || roomMode === 'remote'
+                        ? remoteState?.roomRecords?.length ?? 0
+                        : records.length}
+                    </span>
                   )}
                 </button>
               </nav>
@@ -891,12 +947,23 @@ export function App() {
           {/* Main Content */}
           <main
             className={`main-content ${
-              isFullscreen || activeTab === 'stage' || roomMode === 'viewer' || roomMode === 'remote'
+              isFullscreen ||
+              ((activeTab !== 'history' || (roomMode !== 'viewer' && roomMode !== 'remote')) &&
+                (activeTab === 'stage' || roomMode === 'viewer' || roomMode === 'remote'))
                 ? 'main-stage-centered'
                 : ''
             }`}
           >
-            {roomMode === 'remote' ? (
+            {!isFullscreen && (roomMode === 'viewer' || roomMode === 'remote') && activeTab === 'history' ? (
+              <HistoryPanel
+                records={remoteState?.roomRecords ?? []}
+                onDeleteRecord={() => {}}
+                onClearAll={() => {}}
+                readOnly
+                roomCode={roomCode}
+                onBackToLive={() => setActiveTab('stage')}
+              />
+            ) : roomMode === 'remote' ? (
               <section className="stage-card stage-front-centered remote-panel">
                 <div className="ready-emblem">{theme.emoji}</div>
                 <h2>Remote Control — Room {roomCode}</h2>
@@ -934,8 +1001,9 @@ export function App() {
                 theme={theme}
                 availablePool={availablePool}
                 totalPoolCount={totalPool.length}
-                drawCount={settings.drawCount}
-                prizeName={settings.prizeName}
+                drawCount={effectiveDrawCount}
+                prizeName={effectivePrizeName}
+                scheduleLabel={scheduleLabel}
                 soundEnabled={settings.soundEnabled}
                 lastRecord={records[0] ?? null}
                 onDrawComplete={handleDrawComplete}

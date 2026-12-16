@@ -26,6 +26,14 @@ export interface ExcelPreviewData {
   rows: Record<string, string>[];
 }
 
+export interface DrawScheduleItem {
+  id: string;
+  name: string;
+  numbersPerDraw: number;
+  times: number;
+  completedTimes: number;
+}
+
 export interface AppSettings {
   themeId: ThemeId;
   poolMode: PoolMode;
@@ -39,4 +47,5 @@ export interface AppSettings {
   prizeName: string;
   soundEnabled: boolean;
   animationDurationMs: number;
+  drawSchedule: DrawScheduleItem[];
 }

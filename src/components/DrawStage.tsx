@@ -12,6 +12,7 @@ interface DrawStageProps {
   totalPoolCount: number;
   drawCount: number;
   prizeName: string;
+  scheduleLabel?: string | null;
   soundEnabled: boolean;
   lastRecord: DrawRecord | null;
   onDrawComplete: (drawnItems: PoolItem[], poolSizeBefore: number) => void;
@@ -46,6 +47,7 @@ export const DrawStage: React.FC<DrawStageProps> = ({
   totalPoolCount,
   drawCount,
   prizeName,
+  scheduleLabel = null,
   soundEnabled,
   lastRecord,
   onDrawComplete,
@@ -252,6 +254,16 @@ export const DrawStage: React.FC<DrawStageProps> = ({
             >
               Draw: <strong>{activeDrawCount}</strong>
             </button>
+            {scheduleLabel && (
+              <button
+                type="button"
+                className="corner-stat-pill corner-stat-btn"
+                onClick={onOpenSettings}
+                title="Go to Draw Schedule"
+              >
+                Schedule: <strong>{scheduleLabel}</strong>
+              </button>
+            )}
           </>
         )}
       </div>

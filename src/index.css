@@ -1834,6 +1834,85 @@ select:focus {
   color: var(--text-secondary);
 }
 
+/* Draw Schedule */
+.schedule-section {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.schedule-header h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.schedule-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+}
+
+.schedule-row.is-done {
+  opacity: 0.62;
+}
+
+.schedule-index {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: var(--accent);
+  padding-bottom: 10px;
+}
+
+.schedule-field-name {
+  flex: 1 1 180px;
+}
+
+.schedule-field-num {
+  width: 96px;
+}
+
+.schedule-field-name label,
+.schedule-field-num label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+
+.schedule-progress-badge {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  margin-bottom: 4px;
+}
+
+
 
 
 

@@ -12,10 +12,19 @@ import {
   AlertCircle,
   AlertTriangle,
   Palette,
+  Plus,
+  Trash2,
   X,
 } from 'lucide-react';
 import { THEME_LIST } from '../themes';
-import { AppSettings, ExcelPreviewData, PoolItem, PoolMode, ThemeId } from '../types';
+import {
+  AppSettings,
+  DrawScheduleItem,
+  ExcelPreviewData,
+  PoolItem,
+  PoolMode,
+  ThemeId,
+} from '../types';
 import {
   buildPoolFromExcel,
   downloadSampleTemplate,
@@ -146,6 +155,46 @@ export const PoolSettingsPanel: React.FC<PoolSettingsPanelProps> = ({
     });
   };
 
+  const handleAddSchedulePart = () => {
+    const nextIndex = settings.drawSchedule.length + 1;
+    const defaultPart: DrawScheduleItem = {
+      id: `part-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: `Part ${nextIndex}`,
+      numbersPerDraw: nextIndex === 1 ? 3 : 5,
+      times: nextIndex === 1 ? 5 : 2,
+      completedTimes: 0,
+    };
+    onUpdateSettings({
+      drawSchedule: [...settings.drawSchedule, defaultPart],
+    });
+  };
+
+  const handleUpdateSchedulePart = (
+    id: string,
+    patch: Partial<DrawScheduleItem>
+  ) => {
+    onUpdateSettings({
+      drawSchedule: settings.drawSchedule.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    });
+  };
+
+  const handleDeleteSchedulePart = (id: string) => {
+    onUpdateSettings({
+      drawSchedule: settings.drawSchedule.filter((item) => item.id !== id),
+    });
+  };
+
+  const handleResetScheduleProgress = () => {
+    onUpdateSettings({
+      drawSchedule: settings.drawSchedule.map((item) => ({
+        ...item,
+        completedTimes: 0,
+      })),
+    });
+  };
+
   const modeTabs: { id: PoolMode; label: string; icon: React.ReactNode }[] = [
     { id: 'range', label: 'Number Range', icon: <Hash size={15} /> },
     { id: 'custom', label: 'Custom List', icon: <List size={15} /> },
@@ -238,6 +287,109 @@ export const PoolSettingsPanel: React.FC<PoolSettingsPanelProps> = ({
               />
             </div>
           </div>
+        </div>
+
+        {/* Draw Schedule (Multi-Part) */}
+        <div className="schedule-section">
+          <div className="row-between schedule-header">
+            <div>
+              <h4>Draw Schedule (Optional Multi-Part)</h4>
+              <p className="card-subtitle">
+                Queue multiple parts (e.g. Part 1: draw 3 numbers 5 times, Part 2: draw 5 numbers 2 times).
+              </p>
+            </div>
+            <div className="schedule-header-actions">
+              {settings.drawSchedule.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-secondary small"
+                  onClick={handleResetScheduleProgress}
+                >
+                  <RotateCcw size={14} />
+                  Reset Progress
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-primary small"
+                onClick={handleAddSchedulePart}
+                aria-label="Add draw schedule part"
+              >
+                <Plus size={15} />
+                Add
+              </button>
+            </div>
+          </div>
+
+          {settings.drawSchedule.length > 0 && (
+            <div className="schedule-list">
+              {settings.drawSchedule.map((part, idx) => {
+                const isDone = part.completedTimes >= part.times;
+                return (
+                  <div
+                    key={part.id}
+                    className={`schedule-row ${isDone ? 'is-done' : ''}`}
+                  >
+                    <span className="schedule-index">#{idx + 1}</span>
+                    <div className="schedule-field-name">
+                      <label htmlFor={`sched-name-${part.id}`}>Part Name</label>
+                      <input
+                        id={`sched-name-${part.id}`}
+                        type="text"
+                        value={part.name}
+                        onChange={(e) =>
+                          handleUpdateSchedulePart(part.id, { name: e.target.value })
+                        }
+                        placeholder="Part name..."
+                      />
+                    </div>
+                    <div className="schedule-field-num">
+                      <label htmlFor={`sched-num-${part.id}`}>Numbers</label>
+                      <input
+                        id={`sched-num-${part.id}`}
+                        type="number"
+                        min={1}
+                        value={part.numbersPerDraw}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value, 10);
+                          handleUpdateSchedulePart(part.id, {
+                            numbersPerDraw: Number.isNaN(v) ? 1 : Math.max(1, v),
+                          });
+                        }}
+                      />
+                    </div>
+                    <div className="schedule-field-num">
+                      <label htmlFor={`sched-times-${part.id}`}>Times</label>
+                      <input
+                        id={`sched-times-${part.id}`}
+                        type="number"
+                        min={1}
+                        value={part.times}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value, 10);
+                          handleUpdateSchedulePart(part.id, {
+                            times: Number.isNaN(v) ? 1 : Math.max(1, v),
+                          });
+                        }}
+                      />
+                    </div>
+                    <span className="schedule-progress-badge">
+                      {part.completedTimes}/{part.times}
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => handleDeleteSchedulePart(part.id)}
+                      title="Remove part"
+                      aria-label={`Remove ${part.name}`}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 

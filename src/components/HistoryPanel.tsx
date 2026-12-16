@@ -8,12 +8,18 @@ interface HistoryPanelProps {
   records: DrawRecord[];
   onDeleteRecord: (id: string) => void;
   onClearAll: () => void;
+  readOnly?: boolean;
+  roomCode?: string | null;
+  onBackToLive?: () => void;
 }
 
 export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   records,
   onDeleteRecord,
   onClearAll,
+  readOnly = false,
+  roomCode = null,
+  onBackToLive,
 }) => {
   const [query, setQuery] = useState('');
 
@@ -37,14 +43,25 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
         <div>
           <h3>
             <History size={18} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />
-            Previous Draw Records ({records.length})
+            {roomCode ? `Room ${roomCode} Draw Records` : 'Previous Draw Records'} ({records.length})
           </h3>
           <p className="card-subtitle">
-            All winning numbers are saved automatically in your browser.
+            {readOnly
+              ? 'Live draw records shared from this room.'
+              : 'All winning numbers are saved automatically in your browser.'}
           </p>
         </div>
 
         <div className="history-actions">
+          {onBackToLive && (
+            <button
+              type="button"
+              className="btn-primary small"
+              onClick={onBackToLive}
+            >
+              Back to Live Draw
+            </button>
+          )}
           <button
             type="button"
             className="btn-secondary small"
@@ -54,15 +71,17 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
             <Download size={14} />
             Export Excel
           </button>
-          <button
-            type="button"
-            className="btn-danger small"
-            disabled={records.length === 0}
-            onClick={onClearAll}
-          >
-            <RotateCcw size={14} />
-            Clear All
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              className="btn-danger small"
+              disabled={records.length === 0}
+              onClick={onClearAll}
+            >
+              <RotateCcw size={14} />
+              Clear All
+            </button>
+          )}
         </div>
       </div>
 
@@ -106,14 +125,16 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     <span className="timestamp">
                       {new Date(rec.timestamp).toLocaleString()}
                     </span>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      title="Delete this record"
-                      onClick={() => onDeleteRecord(rec.id)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title="Delete this record"
+                        onClick={() => onDeleteRecord(rec.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
 

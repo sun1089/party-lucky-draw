@@ -14,6 +14,7 @@ export interface RoomSyncState {
   isDrawing: boolean;
   displayItems: PoolItem[];
   lastRecord: DrawRecord | null;
+  roomRecords?: DrawRecord[];
   updatedAt: number;
   expiresAt?: number;
 }
