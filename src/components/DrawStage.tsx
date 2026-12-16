@@ -295,6 +295,9 @@ export const DrawStage: React.FC<DrawStageProps> = ({
         ) : displayItems.length === 0 && !activeIsDrawing ? (
           <div className="ready-stage">
             <div className="ready-emblem">{theme.emoji}</div>
+            <div className="stage-prize-heading">
+              {activePrizeName.trim() || 'Lucky Draw'}
+            </div>
             <h2>{theme.tagline}</h2>
             <p>
               Ready to draw <strong>{activeDrawCount}</strong>{' '}
@@ -304,6 +307,9 @@ export const DrawStage: React.FC<DrawStageProps> = ({
           </div>
         ) : (
           <div className="results-stage">
+            <div className="stage-prize-heading">
+              {activePrizeName.trim() || 'Lucky Draw'}
+            </div>
             {showResultHeader && (
               <div className="result-banner result-banner-hero">
                 <Trophy size={26} />

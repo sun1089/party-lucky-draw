@@ -572,6 +572,18 @@ select:focus {
   align-items: center;
 }
 
+.stage-prize-heading {
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 3.8vw, 2.85rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--text-primary);
+  margin-top: -8px;
+  margin-bottom: 14px;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.14);
+}
+
 .result-banner,
 .rolling-banner {
   display: inline-flex;
